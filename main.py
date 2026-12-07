@@ -2,6 +2,7 @@ import atexit
 import logging
 import signal
 import threading
+import time
 import os
 import sys
 
@@ -38,6 +39,21 @@ def _graceful_exit(signum, frame):
     os._exit(0)
 
 
+def _autosave_loop(interval=10.0):
+    """定时提交。
+
+    db_warp.execute 不自动 commit，只有 save()/退出才落盘；进程被强杀
+    (taskkill /F) 时未提交的事务会全部丢失，表现为"每次重启都回旧存档"。
+    这里每 interval 秒提交一次，最多丢 10 秒的进度。
+    """
+    while True:
+        time.sleep(interval)
+        try:
+            db.save()
+        except Exception:
+            logging.getLogger(__name__).exception("autosave failed")
+
+
 def main():
     logger.info("OverFieldPS Start")
 
@@ -56,10 +72,15 @@ def main():
 
     res_loader.init()
     db.init()
+    threading.Thread(target=_autosave_loop, daemon=True).start()
     stop_event = cmd.start()
 
     http_thread = threading.Thread(target=http_server.start, daemon=True)
     http_thread.start()
+
+    # 443 HTTPS 劫持（官方域名 -> 本机/私服），证书见 resources/certs
+    https_thread = threading.Thread(target=http_server.start_https, daemon=True)
+    https_thread.start()
 
     game_server = GameServer()
     game_server_thread = threading.Thread(target=game_server.start, daemon=True)

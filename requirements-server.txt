@@ -8,3 +8,4 @@ prompt-toolkit
 colorama
 cryptography
 uvloop; sys_platform == "linux"
+psutil

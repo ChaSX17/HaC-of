@@ -1,25 +1,24 @@
 __pycache__/
 *.pyc
-*.so
-*.pyd
-build
-/tmp
-/proto/OverField_pb2.py
-/proto/cfg_pb2.py
-/proto/net_pb2.py
-/trash
-/resources/assets
-/resources/data
-/resources/swirlnoisetexture
-/player.db
-/player.db-journal
-/player.db-shm
-/player.db-wal
-/.vscode
-/venv
-/star.bat
-/dist
-/main.spec
-/server.spec
-/link_pool.json
-.idea
+*.pyo
+
+# 运行期产物
+*.log
+*.db
+*.db-shm
+*.db-wal
+data/
+
+# 游戏资源：按上游 README 从 releases 下载 data.zip 解压到 resources/
+resources/data/
+resources/assets/
+resources/swirlnoisetexture/
+
+# 证书（含私钥）：自行生成，见 README
+resources/certs/
+
+# 客户端/安卓工具的中间产物
+client-tools/**/*.exe
+android-tools/work/
+android-tools/*.apk
+android-tools/*.so

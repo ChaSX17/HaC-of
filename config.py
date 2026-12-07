@@ -1,5 +1,6 @@
+from pathlib import Path
+
 from proto.net_pb2 import EArchaeologyType, EBagItemTag, LifeType, QuestStatus
-from utils import resource_config as resources
 
 
 class Config:
@@ -14,13 +15,25 @@ class Config:
     # HTTP、资源与文件存储
     HTTP_HOST = "0.0.0.0"
     HTTP_PORT = 21000
+
+    # 443 HTTPS 劫持：把官方域名（sdkapi-of.inutan.com 等）指到本机/私服后，
+    # QtWebEngine（PCSDKUI 登录窗口）会走 https，需要一张覆盖这些域名的证书。
+    # resources/certs/srv.crt 的 SAN 已经包含 sdkapi-of.inutan.com / *.inutan.com。
+    # 客户端要把 ca.crt 装进 Windows 根证书库（certutil -addstore -f Root）。
+    HTTPS_ENABLED = True
+    HTTPS_PORT = 443
+    HTTPS_CERT = str(Path(__file__).resolve().parent / "resources" / "certs" / "srv.crt")
+    HTTPS_KEY = str(Path(__file__).resolve().parent / "resources" / "certs" / "srv.key")
+    # "serve"：直接在官方域名下返回我们的页面（地址栏保持官方域名，最像原版）
+    # "redirect"：302 跳到 HTTP_PORT 的私服地址
+    HTTPS_MODE = "serve"
     CLIENT_VERSIONS_PATH = "resources/client_versions.json"
-    RES_URL = "http://127.0.0.1:21000/Resources"
+    RES_URL = "http://192.168.66.121:21000/Resources"
     # 照片原始WebP数据的本地保存目录，与客户端按分享码读取的HTTP接口共用。
     PHOTO_STORAGE_DIR = "data/photos"
 
     # 游戏服务监听与对外地址
-    GAME_SERVER_GADGET_IP = "127.0.0.1"  # access
+    GAME_SERVER_GADGET_IP = "192.168.66.121"  # access（局域网/隧道对外地址）
     GAME_SERVER_GADGET_PORT = 11033
     GAME_SERVER_IP = "0.0.0.0"  # listen
     GAME_SERVER_PORT = 11033
@@ -37,31 +50,58 @@ class Config:
 
     # 数据库
     DB_PATH = "./data/player.db"
-    IN_MEMORY = True  # False=文件库；True=内存库+save命令/退出快照
+    IN_MEMORY = False  # 改文件库：改动直接落盘，进程被强杀也不丢档
 
     # 线程、同步与调试
     PACKET_POOL_MIN_WORKERS = 4
     PACKET_POOL_MAX_WORKERS = 1024
     # 动作广播按场景/频道分片。相同频道固定落在同一独立线程，保留广播顺序。
     ACTION_SYNC_WORKERS = 4
-    # 场景移动记录每个 tick 合并广播一次，即每 200ms 一次。
-    SERVER_MAX_TPS = 5
+    SERVER_MAX_TPS = 120
     # 场景状态广播与体力恢复轮询间隔，单位：现实秒。
     SCENE_STATE_SYNC_INTERVAL = 60.0
-    STAMINA_SYNC_INTERVAL = 5
+    STAMINA_SYNC_INTERVAL = 300
     COMPRESS_THRESHOLD = 0
-    # 家具库存可能一次同步数百种，跳过 2312 的逐包调试日志。
-    DEBUG_PACKET_PASS = [1007, 1008, 1203, 1206, 2201, 2202, 2312]
+    DEBUG_PACKET_PASS = [1007, 1008, 1203, 1206, 2201, 2202]
     # 连续中断信号确认退出的时间窗口，单位：秒。
     CMD_SIGINT_WINDOW = 10.0
 
 
     REJECT_PAYMENT = False  # CreatePayOrderReq
     # 新玩家与教程
-    SKIP_QUESTS = False  # 同时跳过客户端的新手引导。
+    # ---- 新账号初始化（HaC-of）----
+    # 上游默认给新号 Lv.50 / exp 200（配合 SKIP_QUESTS 跳过新手流程），
+    # 这里改成可配置，默认按正常新号 1 级起步。
+    NEW_PLAYER_LEVEL = 1
+    NEW_PLAYER_EXP = 0
+    # 生日：上游写死 '1992-02-25'，这里默认留空（可在 WebUI 里改）
+    NEW_PLAYER_BIRTHDAY = ""
+    # 注册时是否发那封「欢迎邮件」（上游会塞 item_id=108 × 1488891）
+    NEW_PLAYER_WELCOME_MAIL = False
+
+    SKIP_QUESTS = True  # 跳过任务+客户端新手引导：导入的官服档不该每次重登都进教程场景
     # 新号初始未开放的功能。
     INITIAL_UNLOCK_FUNCTIONS = ()
     INITIAL_QUEST_IDS = (910121, 910122, 910131, 910111, 900111, 900112, 900113, 910112)
+    # 新手引导发放的功能解锁物品 ID。
+    INITIAL_UNLOCK_ITEMS = (
+        100000000,
+        100000001,
+        100000002,
+        100000003,
+        100000006,
+        100000009,
+        100000010,
+        100000011,
+        100000021,
+        100000025,
+        100000027,
+        100000035,
+        100000036,
+        100000037,
+        101000001,
+        101000003,
+    )
     NEW_PLAYER_ITEMS = {
         2020: 10,
         8000: 1,
@@ -71,9 +111,12 @@ class Config:
         115: 140,
         5000: 1,
         2070: 10,
+        11: 600,
         2071: 10,
         2072: 10,
         132: 1,
+        4050: 1,
+        10: 120,
         2050: 10,
     }
     # 新号注册赠礼。
@@ -82,7 +125,7 @@ class Config:
         ("甜蜜贴贴、好礼送达", ((4645001, 1),)),
         ("预约奖励补发", ((125, 20),)),
     )
-    TUTORIAL_SCENE_ID = resources.ResourceValue(resources.global_int, "Player_Initial_Scenario_ID")
+    TUTORIAL_SCENE_ID = 100
     # 教程完成后新增的功能。
     TUTORIAL_UNLOCK_FUNCTIONS = (
         100000009,
@@ -113,22 +156,25 @@ class Config:
         5: (5,),
     }
     INSTANCE_SCENE_TYPE = 2
+    # 本区服景点语音。
+    SCENIC_VOICE_IDS = {1002: 101}
     # 服务器游戏日以 UTC+8 的 05:00 为界，不使用宿主机本地时区。
     SERVER_TIMEZONE_UTC_OFFSET_HOURS = 8
-    DAY_RESET_HOUR = resources.ResourceValue(resources.global_int, "SystemRefreshTime")
+    DAY_RESET_HOUR = 5
     WEEK_RESET_WEEKDAY = 0  # 周一，沿用同一时区及每日刷新小时。
     INITIAL_GAME_TIME_SECONDS = 21600
-    GAME_DAY_REAL_SECONDS = resources.ResourceValue(resources.global_int, "Tod_Diurnal_Cycle")
+    GAME_DAY_REAL_SECONDS = 1800
     # 天气预报消息与窗口。
     WEATHER_FORECAST_MESSAGE_ID = 4
-    WEATHER_FORECAST_HOURS = resources.ResourceValue(resources.global_int, "WeatherForecastHour")
+    WEATHER_FORECAST_HOURS = 12
     WEATHER_RAIN_HOURS = 2
+    WORLD_TEAM_LEVEL_REQUIREMENTS = ((0, 0), (40, 35), (50, 40), (60, 50), (70, 55), (80, 65))
     # 区域装置首次激活奖励：初始空间的 101 不发放，开放世界装置均发放。
     AREA_UNLOCK_REWARDS = ((1, 300), (102, 10), (101, 1000))
 
     # 角色、装备与掉落等级
     # 角色升级允许消耗的经验道具物品 ID。
-    CHARACTER_LEVEL_UP_ENERGY_ITEMS = resources.ResourceValue(resources.global_ints, "CharacterLevelUpNeedItem")
+    CHARACTER_LEVEL_UP_ENERGY_ITEMS = (190, 191, 192)
     # 官服使用徽章5000表示未佩戴，0不表示空徽章。
     DEFAULT_BADGE_ID = 5000
     # 随机掉落与指定等级生成的武器、防具等级上限。
@@ -137,16 +183,13 @@ class Config:
     ARMOR_PROPERTY_ROLL_MAX = 100
     # 武器攻击/平衡/暴击及副属性均下发0–100插值参数。
     WEAPON_PROPERTY_ROLL_MAX = 100
-    # 服务端装备掉落规则；客户端资源未提供对应的结构化字段。
+    # String_Simplified.string_world_level，索引对应内部世界等级0–5。
     WORLD_EQUIPMENT_LEVEL_CAPS = (39, 49, 59, 79, 89, 100)
     WORLD_EQUIPMENT_HIGH_QUALITY_BONUS = (0, 0.19, 0.36, 0.52, 0.67, 0.80)
     TEAM_WEAPON_DROP_RATE = 0.4
     # 内部疲劳额度按百分数计算；客户端至多显示100%，统一游戏日恢复。
     DROP_RATE_DEFAULT = 100
-    KILL_DROP_RATE_MINIMUM = resources.ResourceValue(resources.global_percent, "BattleDrop_Decay_LowerLimit")
-    TREASURE_DROP_RATE_MINIMUM = resources.ResourceValue(resources.global_percent, "TreasureDrop_Decay_LowerLimit")
-    KILL_DROP_RATE_DECAY = resources.ResourceValue(resources.global_percent, "BattleDrop_Decay_Ratio")
-    TREASURE_DROP_RATE_DECAY = resources.ResourceValue(resources.global_percent, "TreasureDrop_Decay_Ratio")
+    DROP_RATE_MINIMUM = 10
     TREASURE_DROP_RATE_MAXIMUM = 133
     KILL_DROP_RATE_MAXIMUM = 200
     # Monster.new_tag：普通、精英、首领；只在实际掉落时扣减。
@@ -157,26 +200,69 @@ class Config:
 
     # 背包、快速获取与体力精力
     # 临时背包基础格子数；星云树增加固定格子后再应用宠物百分比。
-    TEMP_PACK_BASE_MAX = resources.ResourceValue(resources.global_int, "Player_BattleBag_Max_Count")
+    TEMP_PACK_BASE_MAX = 30
     # 物品实例对应的 protobuf 字段名。
-    ITEM_MGR_INSTANCE_FIELDS = ("weapon", "poster", "armor", "pet", "furniture", "treasure")
+    ITEM_MGR_INSTANCE_FIELDS = ("weapon", "poster", "armor", "pet", "furniture")
     # 按实例管理的物品标签。
-    ITEM_MGR_INSTANCE_TAGS = (2, 3, 5, 56, 53)
+    ITEM_MGR_INSTANCE_TAGS = (2, 3, 5, 56, 34)
     # 角色卡物品标签。
     ITEM_MGR_CARD_TAG = 7
     # 星石不足时按1:1消耗菱石补齐，优先使用星石。
     STAR_STONE_ITEM_ID = 102
     DIAMOND_ITEM_ID = 108
     VITALITY_ITEM_ID = 10
-    PLAYER_VITALITY_BUY_TIERS = resources.ResourceValue(resources.global_costs, "Player_Vitality_Buy_Times", 3)
-    BASE_VITALITY_MAX = resources.ResourceValue(resources.global_int, "Player_Vitality_Max_Count")
+    PLAYER_VITALITY_BUY_FALLBACK_TIER = (102, 50, 60)
+    VITALITY_MAX_FALLBACK = 150
     ENERGY_ITEM_ID = 11
-    PLAYER_ENERGY_BUY_TIERS = resources.ResourceValue(resources.global_costs, "Player_Energy_Buy_Times", 3)
-    BASE_ENERGY_MAX = resources.ResourceValue(resources.global_int, "Player_Energy_Max_Count")
+    PLAYER_ENERGY_BUY_FALLBACK_TIER = (102, 30, 200)
+    ENERGY_MAX_FALLBACK = 800
     # 每轮经验 = 体力 ×10。
     EXP_PER_VITALITY = 10
     # 快速获取材料的星石支付模式（ItemSweepReq.is_sweep=False）。
     QUICK_OBTAINING_CURRENCY_ITEM_ID = 102
+    # QuickObtaining 缺失的四阶必杀技升级材料，沿同系列三阶配置递增一档。
+    QUICK_OBTAINING_SKILL_UPGRADE = {
+        1104: (
+            {
+                "player_level": 1,
+                "num": 1,
+                "need_vitality": 160,
+                "need_specialcurrency": 200,
+            },
+            {
+                "player_level": 20,
+                "num": 1,
+                "need_vitality": 80,
+                "need_specialcurrency": 200,
+            },
+            {
+                "player_level": 30,
+                "num": 1,
+                "need_vitality": 40,
+                "need_specialcurrency": 200,
+            },
+        ),
+        1204: (
+            {
+                "player_level": 1,
+                "num": 1,
+                "need_vitality": 240,
+                "need_specialcurrency": 300,
+            },
+            {
+                "player_level": 20,
+                "num": 1,
+                "need_vitality": 120,
+                "need_specialcurrency": 300,
+            },
+            {
+                "player_level": 30,
+                "num": 1,
+                "need_vitality": 60,
+                "need_specialcurrency": 300,
+            },
+        ),
+    }
     NONE_REWARD = 999999999
 
     # 副本、战斗与排行
@@ -186,13 +272,14 @@ class Config:
     MATERIAL_DUNGEON_TYPE = 7
     WEAPON_DUNGEON_ROOT_ID = 220501
     DUNGEON_BOX_CONSUMPTION_MODE = 2
-    DUNGEON_REWARD_MULTIPLIERS = resources.ResourceValue(resources.dungeon_reward_multipliers)
+    DUNGEON_REWARD_MULTIPLIERS = (1, 2, 3)
     # 特训掉落数量按难度递增，封顶 6。
     DUNGEON_DROP_COUNTS_BY_TIER = (1, 2, 3, 4, 5, 6)
     # 秘境 CoinInfos 收集点的固定奖励，官服 CollectCoinRsp 为106×1。
     DUNGEON_COIN_REWARD = (106, 1)
     # 秘境最终箱附带1张普通招募券，异变空间仅首次领取首领箱时发放。
     DUNGEON_FINAL_BOX_REWARDS = ((104, 1),)
+    DEFAULT_STAR_TIMERS = (200, 150, 100)
     # 已知战斗结算经验。
     BATTLE_CHARACTER_EXP = {
         ("encounter", 1073): 137,
@@ -228,7 +315,7 @@ class Config:
     NORMAL_BOX_MATERIAL_CHANCE = 0.5
     SUPPLY_BOX_COIN_ITEM_ID = 101
     SUPPLY_BOX_COIN_COUNT = (50, 100)
-    SUPPLY_BOX_COOLDOWN_MINUTES = resources.ResourceValue(resources.global_ints, "SupplyBox_Random_Time")
+    SUPPLY_BOX_COOLDOWN_MINUTES = (5, 30)
     SUPPLY_BOX_STAR_CHANCE = 0.1
     SUPPLY_BOX_STAR_COUNT = (1, 3)
     COLLECTION_BOX_REWARDS = {
@@ -238,38 +325,38 @@ class Config:
         101103: (4200203, 1),
     }
     # 旗帜战结算生成的动态宝箱模板。
-    BATTLE_TREASURE_BOX_ID = resources.ResourceValue(resources.single_row_id, "TreasureBox", "encounter_treasure_box")
+    BATTLE_TREASURE_BOX_ID = 300000
     # 限时挑战奖励复用通用动态宝箱模板与掉落，结算后由玩家开箱领取。
-    CHALLENGE_TREASURE_BOX_ID = resources.ResourceValue(resources.single_row_id, "TreasureBox", "encounter_treasure_box")
+    CHALLENGE_TREASURE_BOX_ID = 300000
     # 解谜与场景小游戏的动态宝箱奖励；教学场景使用上方的教学箱奖励。
     PUZZLE_BOX_REWARDS = ((102, 10),)
 
     # 招募、祈愿与每日月亮
     # 本区服可见招募池。
     GACHA_VISIBLE_IDS = (1000, 4000, 103005, 2000)
-    # 服务端招募规则；客户端资源未提供对应的结构化概率及保底字段。
+    # 常驻角色招募概率与保底：五星角色0.5%，70次必出；四星角色5%，10次必出。
     GACHA_FIVE_STAR_RATE = 0.005
     GACHA_FIVE_STAR_PITY = 70
     GACHA_FOUR_STAR_RATE = 0.05
     GACHA_FOUR_STAR_PITY = 10
     # 罗塔优选心愿物品每抽初始概率；连续未命中每满10抽增加5个百分点。
-    GACHA_FASHION_WISH_RATE = resources.ResourceValue(resources.fashion_wish_rate, 0)
-    GACHA_FASHION_WISH_RATE_STEP = resources.ResourceValue(resources.fashion_wish_rate, 1)
-    GACHA_FASHION_WISH_STEP_DRAWS = resources.ResourceValue(resources.table_int, "Gacha", "info", 4000, "method2_count")
+    GACHA_FASHION_WISH_RATE = 0.05
+    GACHA_FASHION_WISH_RATE_STEP = 0.05
+    GACHA_FASHION_WISH_STEP_DRAWS = 10
     WISH_STONE_ITEM_ID = 125
     # 每日祈愿任务的首次开放节点及对应功能；非 skip 模式登录按持久状态恢复。
     DAILY_TASK_UNLOCK_QUEST_ID = 101011
     DAILY_TASK_UNLOCK_FUNCTION_ID = 100000045
     # 地图事件同时存在的数量上限，待领奖的事件也占名额。
-    MAP_EVENT_QUEST_LIMIT = resources.ResourceValue(resources.global_int, "RandomQuestGetNum")
+    MAP_EVENT_QUEST_LIMIT = 2
     MAP_EVENT_UNLOCK_QUEST_ID = 101012
-    PART_TIME_QUEST_LIMIT = resources.ResourceValue(resources.global_int, "DayFiveQuestMaxNum")
+    PART_TIME_QUEST_LIMIT = 5
     # 客户端没有家具加工玩法，不能分配此任务。
     PART_TIME_DISABLED_QUEST_IDS = (500118,)
     # 官服不分配“切换频道1次”祈愿任务。
     DAILY_TASK_DISABLED_QUEST_IDS = (522002,)
     # (奖励倍率, 每周次数, 资源表中的抽取权重)。
-    PART_TIME_QUEST_BONUSES = resources.ResourceValue(resources.part_time_bonuses)
+    PART_TIME_QUEST_BONUSES = ((20, 3, 1), (10, 5, 2), (5, 10, 5))
     # 祈愿击杀碎片奖励。
     MOON_KILL_REWARD_CHANCE = 1.0
     MOON_KILL_REWARD_POOL = 107
@@ -286,11 +373,16 @@ class Config:
     # 间隙调查难度0/1/2分别对应两个、两个、一个地点，领奖时发现间隙的概率。
     EXPLORE_INTERVAL_CHANCES = {0: 0.5, 1: 0.75, 2: 1.0}
     EXPLORE_INTERVAL_IDS = {0: 101, 1: 102, 2: 103}
+    DEFAULT_INTERVAL_ID = 103
+    INTERVAL_DURATION_MS = 8 * 3600 * 1000
     # 间隙完成奖励：固定随机一把四季钥匙、100经验、1000金币。
     INTERVAL_KEY_ITEMS = (711, 712, 713, 714)
     INTERVAL_FIXED_REWARDS = ((1, 100), (101, 1000))
     # 女装之魂（1天）20%概率一个，招募券10%概率一张，分别判定。
     INTERVAL_RANDOM_REWARDS = ((481, 1, 0.2), (104, 1, 0.1))
+    INTERVAL_SPEED_UP_MS_FALLBACK = 30 * 60 * 1000
+    # 间隙剩余时间每分钟10星石，不足一分钟向上取整。
+    INTERVAL_SPEEDUP_ITEMS_PER_MINUTE = 10
 
     # 采集、生活与宠物
     # 采集钥匙对应的资源岛副本；TeleportKey表只提供场景解锁条件，
@@ -322,6 +414,8 @@ class Config:
         205: (65, 111, "g_water"),  # 装水
         206: (66, None, None),  # 拾取
     }
+    FISHING_COST_ITEM_FALLBACK = 11
+    FISHING_COST_COUNT_FALLBACK = 1
     PET_CATCH_RATES = [0.3, 0.5, 0.7, 1.0]
     # 生活等级表: life_type → (文件, 子表, 消耗字段前缀)
     LIFE_LEVE_UP_LEVEL_TABLES = {
@@ -329,7 +423,6 @@ class Config:
         LifeType.LIFE_TYPE_Fishing: ("Fishing", "fishing_level", "up_level_need_item"),
         LifeType.LIFE_TYPE_Making: ("Make", "make_level", "need_item"),
         LifeType.LIFE_TYPE_Handicraft: ("Handicraft", "handicraft_level", "need_item"),
-        LifeType.LIFE_TYPE_Sewing: ("Spin", "spin_level", "need_item"),
         LifeType.LIFE_TYPE_Gathering: ("LifeGather", "life_gather", "need_item"),
     }
     # 生活技能表: life_type → (文件, 子表, 条目键, 等级键, 材料键)
@@ -361,13 +454,6 @@ class Config:
             "handicraft_spell_items",
             "need_handicraft_level",
             "handicraft_need_item",
-        ),
-        5: (
-            "Spin",
-            "spin_spell",
-            "spin_spell_items",
-            "need_spin_level",
-            "spin_need_item",
         ),
         6: (
             "LifeGather",
@@ -419,8 +505,7 @@ class Config:
 
     # 收集、图鉴与考古
     # 收集时即完成领奖(自动到账型)的图鉴类型
-    COLLECTING_AUTO_REWARD_TYPES = (8, 9)
-    COLLECTING_CRYSTAL_REWARDS = ((103, 1),)
+    COLLECTING_AUTO_REWARD_TYPES = (5, 8, 9)
     # 图鉴类型到带 reward_i_d 分表的映射。
     COLLECTION_REWARD_SHEETS = {
         1: "collection_item_file",
@@ -588,8 +673,9 @@ class Config:
         260815010: (6, 7028, 1767196800000, 1924963199000),
         260815011: (6, 7029, 1767196800000, 1924963199000),
     }
-    MONTH_CARD_REWARD = resources.ResourceValue(resources.global_cost, "MoonCard_Rveryday_Currency")
-    BATTLE_PASS_BUY_EXP = resources.ResourceValue(resources.global_cost, "BattlePass_BuyExp_Currency", 3)
+    MONTH_CARD_REWARD_FALLBACK = (102, 90)
+    BP_EXP_PER_LEVEL = 1000
+    ACTIVITY_BATTLE_PASS_BUY_EXP_FALLBACK_BUY = (102, 50, 1000)
     SANDBAG_MAX_HIT_PER_REQUEST = 100
     TURNTABLE_MAX_DRAW_TIMES = 10
     TURNTABLE_RECORD_PAGE_SIZE = 10
@@ -597,32 +683,34 @@ class Config:
     # 小游戏与游戏币
     # 游戏币物品 ID。
     GAME_COIN_ITEM_ID = 117
-    GAME_COIN_BUY = resources.ResourceValue(resources.global_ints, "GameCoinBuy")
-    GAME_COIN_MAX = resources.ResourceValue(resources.global_int, "GameCoinMax")
-    GAME_COIN_INITIAL = resources.ResourceValue(resources.global_int, "GameCoinIni")
-    GAME_COIN_RECOVER_SECONDS = resources.ResourceValue(resources.global_int, "GameCoinTimeRecover")
+    BUY_GAME_COIN_FALLBACK_BUY = (102, 5, 1)
+    GAME_COIN_MAX_FALLBACK = 6
+    GAME_COIN_INITIAL_FALLBACK = 6
+    GAME_COIN_RECOVER_SECONDS_FALLBACK = 10800
     # 单人五子棋采用13×13棋盘，每局最多消耗3枚游戏币，按实际消耗量发游戏积分。
     GOMOKU_BOARD_SIZE = 13
     GOMOKU_MAX_GAME_COINS = 3
-    GOMOKU_POINT_ITEM_ID = resources.ResourceValue(resources.global_int, "GameCredits_ItemId")
+    GOMOKU_POINT_ITEM_ID = 121
     GOMOKU_WIN_POINTS_PER_COIN = 1500
     GOMOKU_LOSE_POINTS_PER_COIN = 1200
     RESTAURANT_GAME_COIN_ITEM_ID = 1601
+    RESTAURANT_GRID_COUNT_FALLBACK = 12
 
     # 社交、照片与外观
-    CHAT_HISTORY_MAX = resources.ResourceValue(resources.global_int, "ChatMsgRecordLimit")
+    CHAT_HISTORY_MAX = 50
     PUBLIC_CHANNELS = (0, 1)
     # 推荐频道来自运营配置而非Chat静态分类；填写本服真实聊天室，默认无推荐。
     # 每项字段：channel_id、title、image_url、image_id。
     RECOMMENDED_CHAT_CHANNELS = ()
-    DAILY_LIKE_LIMIT = resources.ResourceValue(resources.global_int, "HomeLikesNum")
-    # 好友心愿单数量取 GlobalConfig.WishListsMaximumNumber。
-    WISH_LIST_MAX = resources.ResourceValue(resources.global_int, "WishListsMaximumNumber")
-    # 照片墙基础容量与扩容由服务端提供；每日次数取客户端资源。
+    DAILY_LIKE_LIMIT = 10
+    # 好友心愿单最多保存10件商品。
+    WISH_LIST_MAX = 10
+    INVITE_CODE_REWARDS_FALLBACK = [(104, 1), (102, 30), (101, 5000)]
+    # 照片墙沿用现有上传额度：基础30格，每次扩容5格，界面显示每日10次。
     PHOTO_UPLOAD_MAX_BASE = 30
     PHOTO_UPLOAD_GRID_INCREMENT = 5
-    PHOTO_TODAY_UPLOAD_LIMIT = resources.ResourceValue(resources.global_int, "PhotoWall_Daily_Limit")
-    MAX_DYE_SCHEME_NUM = resources.ResourceValue(resources.global_int, "Fashion_ColoringPlan_Count")
+    PHOTO_TODAY_UPLOAD_LIMIT = 10
+    MAX_DYE_SCHEME_NUM = 16
     # 允许更新的外观字段白名单。
     UPDATE_CHARACTER_APPEARANCE_FIELDS = [
         "badge",
@@ -636,7 +724,7 @@ class Config:
         "vehicle_instance_id",
         "shovel_instance_id",
     ]
-    CAMPFIRE_DURATIONS = resources.ResourceValue(resources.global_costs, "BonfireTime")
+    CAMPFIRE_TTL_MS = 3600 * 1000
 
     # 邮件与掉落找回
     OPREATE_MAILS_INSTANCE_TAGS = (
@@ -646,7 +734,7 @@ class Config:
     )
     # 未拾取的地面掉落在切场景时回收，模板2，有效期30天。
     LOST_DROP_MAIL_MODEL = 2
-    LOST_DROP_MAIL_DAYS = resources.ResourceValue(resources.table_int, "Mail", "mail", 2, "day")
+    LOST_DROP_MAIL_DAYS = 30
 
     # 任务、成就与星云树
     # 视为已完成的任务状态。
@@ -1039,3 +1127,18 @@ class Config:
             31: ((110530501, 1),),
         },
     }
+
+
+# ---- HaC-of：套用 WebUI 写入的运行时覆盖（data/admin_config.json）----
+import json as _json
+import os as _os
+
+_OVERRIDE = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)),
+                          "data", "admin_config.json")
+if _os.path.exists(_OVERRIDE):
+    try:
+        for _k, _v in _json.load(open(_OVERRIDE, encoding="utf-8")).items():
+            if hasattr(Config, _k):
+                setattr(Config, _k, _v)
+    except Exception as _e:  # 覆盖文件坏了不该影响启动
+        print("[HaC-of] 读取 admin_config.json 失败:", _e)
